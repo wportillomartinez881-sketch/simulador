@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulador de Créditos - Integra Unión</title>
+<style>
+body{font-family:Arial,sans-serif;background:#f4f4f4;padding:20px}
+.container{max-width:1000px;margin:auto;background:#fff;padding:25px;border-radius:10px;box-shadow:0 0 10px rgba(0,0,0,.1)}
+input,select,button{width:100%;padding:10px;margin:6px 0 12px;box-sizing:border-box}
+button{background:#0d6efd;color:white;border:none;border-radius:5px;cursor:pointer}
+.resultado{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{border:1px solid #ccc;padding:6px;text-align:center}
+canvas{margin-top:20px}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>Simulador de Créditos</h1>
+
+<label>Tipo de crédito</label>
+<select id="credito" onchange="actualizarVehiculo()">
+<option value="vivienda">Vivienda</option>
+<option value="vehiculoNuevo">Vehicular Nuevo</option>
+<option value="vehiculoUsado">Vehicular Usado</option>
+<option value="personal">Personal</option>
+<option value="legado">Integra Legado</option>
+<option value="impulso">Integra Impulso</option>
+<option value="origen">Integra Origen</option>
+</select>
+
+<label>Monto solicitado</label>
+<input type="number" id="monto">
+
+<div id="seccionVehiculo" style="display:none">
+<label>Valor del vehículo</label>
+<input type="number" id="valorVehiculo" oninput="actualizarVehiculo()">
+<div id="datosVehiculo"></div>
+</div>
+
+<label>Plazo (meses)</label>
+<input type="number" id="plazo">
+
+<button onclick="calcular()">Calcular</button>
+
+<div id="resultado" class="resultado"></div>
+<canvas id="grafica"></canvas>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+const creditos={
+vivienda:{tasa:0.009,comision:0.02,seguroDeuda:0.0005,seguroInmueble:0.003/12,iva:0.13},
+vehiculoNuevo:{tasa:0.01,comision:0.025,seguroVehiculo:0.025/12,seguroDeuda:0.0008,iva:0.13},
+vehiculoUsado:{tasa:0.0135,comision:0.035,seguroVehiculo:0.03/12,seguroDeuda:0.001,iva:0.13},
+personal:{tasa:0.022,comision:0.03,seguro:0.01,iva:0.13},
+legado:{tasa:0.015,comision:0.025,seguro:0.006,iva:0.13},
+impulso:{tasa:0.02,comision:0.035,seguro:0.007,iva:0.13},
+origen:{tasa:0.026,comision:0.045,seguro:0.009,iva:0.13}
+};
+
+function actualizarVehiculo(){
+const tipo=document.getElementById("credito").value;
+const valor=parseFloat(document.getElementById("valorVehiculo").value)||0;
+const sec=document.getElementById("seccionVehiculo");
+let html="";
+
+if(tipo==="vehiculoNuevo"){
+sec.style.display="block";
+html=`<p><b>Prima mínima:</b> $${(valor*0.10).toFixed(2)}</p>
+<p><b>Máximo financiable:</b> $${(valor*0.90).toFixed(2)}</p>`;
+}
+else if(tipo==="vehiculoUsado"){
+sec.style.display="block";
+html=`<p><b>Prima mínima:</b> $${(valor*0.20).toFixed(2)}</p>
+<p><b>Máximo financiable:</b> $${(valor*0.80).toFixed(2)}</p>`;
+}
+else{
+sec.style.display="none";
+}
+document.getElementById("datosVehiculo").innerHTML=html;
+}
+
+function calcular(){
+
+const tipo=document.getElementById("credito").value;
+const monto=parseFloat(document.getElementById("monto").value);
+const plazo=parseInt(document.getElementById("plazo").value);
+const valorVehiculo=parseFloat(document.getElementById("valorVehiculo").value)||0;
+
+if(!monto||!plazo){alert("Ingrese monto y plazo");return;}
+
+if(tipo==="vehiculoNuevo" && monto>valorVehiculo*0.90){alert("Supera el 90% financiable");return;}
+if(tipo==="vehiculoUsado" && monto>valorVehiculo*0.80){alert("Supera el 80% financiable");return;}
+
+const c=creditos[tipo];
+let saldo=monto;
+
+const cuotaBase=(monto*c.tasa*Math.pow(1+c.tasa,plazo))/(Math.pow(1+c.tasa,plazo)-1);
+
+const comision=monto*c.comision;
+
+let totalIntereses=0,totalSeguros=0,totalIVA=0,totalPagado=0;
+let labels=[],datos=[];
+
+let tabla=`<table><tr><th>Mes</th><th>Capital</th><th>Interés</th><th>Seguro</th><th>IVA</th><th>Cuota</th><th>Saldo</th></tr>`;
+
+for(let i=1;i<=plazo;i++){
+
+let interes=saldo*c.tasa;
+let seguro=0;
+
+if(c.seguroDeuda) seguro+=saldo*c.seguroDeuda;
+if(c.seguro) seguro+=saldo*c.seguro;
+if(c.seguroVehiculo) seguro+=valorVehiculo*c.seguroVehiculo;
+if(c.seguroInmueble) seguro+=monto*c.seguroInmueble;
+
+let iva=(interes+seguro)*(c.iva||0);
+
+let capital=cuotaBase-interes;
+saldo-=capital;
+if(saldo<0) saldo=0;
+
+let cuotaTotal=capital+interes+seguro+iva;
+
+totalIntereses+=interes;
+totalSeguros+=seguro;
+totalIVA+=iva;
+totalPagado+=cuotaTotal;
+
+labels.push("Mes "+i);
+datos.push(saldo);
+
+tabla+=`<tr>
+<td>${i}</td>
+<td>$${capital.toFixed(2)}</td>
+<td>$${interes.toFixed(2)}</td>
+<td>$${seguro.toFixed(2)}</td>
+<td>$${iva.toFixed(2)}</td>
+<td>$${cuotaTotal.toFixed(2)}</td>
+<td>$${saldo.toFixed(2)}</td>
+</tr>`;
+}
+tabla+="</table>";
+
+let resumen="<h2>Resumen Financiero</h2>";
+
+if(tipo==="vehiculoNuevo"||tipo==="vehiculoUsado"){
+let prima=(tipo==="vehiculoNuevo")?valorVehiculo*0.10:valorVehiculo*0.20;
+resumen+=`<p><b>Valor del vehículo:</b> $${valorVehiculo.toFixed(2)}</p>
+<p><b>Prima requerida:</b> $${prima.toFixed(2)}</p>
+<p><b>Monto financiado:</b> $${monto.toFixed(2)}</p>`;
+}
+
+resumen+=`<p><b>Comisión:</b> $${comision.toFixed(2)}</p>
+<p><b>Total intereses:</b> $${totalIntereses.toFixed(2)}</p>
+<p><b>Total seguros:</b> $${totalSeguros.toFixed(2)}</p>
+<p><b>Total IVA:</b> $${totalIVA.toFixed(2)}</p>
+<p><b>Total pagado:</b> $${totalPagado.toFixed(2)}</p><hr>`;
+
+document.getElementById("resultado").innerHTML=resumen+tabla;
+
+const ctx=document.getElementById("grafica");
+if(window.miGrafica) window.miGrafica.destroy();
+
+window.miGrafica=new Chart(ctx,{
+type:"line",
+data:{
+labels:labels,
+datasets:[{label:"Saldo del crédito",data:datos,borderWidth:2}]
+},
+options:{responsive:true}
+});
+}
+
+actualizarVehiculo();
+</script>
+</body>
+</html>
